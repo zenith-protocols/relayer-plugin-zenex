@@ -18,6 +18,13 @@ export type FinalCall = { func: xdr.HostFunction; auth: xdr.SorobanAuthorization
 /** The smallest fee the forwarder accepts: its OZ fee bounds reject `fee_amount == 0`. */
 const MIN_FEE_ATOMIC = 1n;
 
+/**
+ * The largest resource fee the relay can carry. Channels builds the inner transaction with resource fee
+ * plus base fee in its uint32 `fee`, and the relayer takes a fee bump only up to uint32 as well, so a
+ * larger one fails at assembly. The headroom covers the inclusion fee channels adds on top.
+ */
+export const MAX_RESOURCE_FEE_STROOPS = 4_294_967_295n - 10_000n;
+
 // Stroops and the 7-decimal fee token share a scale, so the conversion is the USD price alone. Every
 // magnitude here sits far below 2^53; ceil never undercharges a fractional unit.
 function calculateRelayFee(costStroops: bigint, xlmUsd: number, feeRateBps: number): bigint {
@@ -80,6 +87,17 @@ export async function prepareFinalCall(
         },
       }
     );
+  }
+
+  if (receipt.minResourceFeeStroops > MAX_RESOURCE_FEE_STROOPS) {
+    throw pluginError('Network fee is too high to relay this transaction', {
+      code: 'NETWORK_FEE_TOO_HIGH',
+      status: HTTP_STATUS.UNPROCESSABLE_ENTITY,
+      details: {
+        minResourceFeeStroops: receipt.minResourceFeeStroops.toString(),
+        maxResourceFeeStroops: MAX_RESOURCE_FEE_STROOPS.toString(),
+      },
+    });
   }
 
   // The forwarder's fee bounds reject a zero fee, so a zero rate or price still charges one atomic unit.

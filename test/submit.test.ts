@@ -94,6 +94,24 @@ describe('prepareFinalCall', () => {
     ).rejects.toMatchObject({ code: 'EXPIRATION_TOO_CLOSE', status: 422 });
   });
 
+  test('refuses a resource fee the inner transaction cannot carry', async () => {
+    const relayer = makeFakeRelayer({ enforce: { minResourceFee: '8043041075', latestLedger: 100 } });
+    await expect(
+      prepareFinalCall(parsedCall().parsed, UNPRICED_PRICES, SOURCE, relayer, Networks.TESTNET)
+    ).rejects.toMatchObject({
+      code: 'NETWORK_FEE_TOO_HIGH',
+      status: 422,
+      details: { minResourceFeeStroops: '8043041075', maxResourceFeeStroops: '4294957295' },
+    });
+  });
+
+  test('accepts a resource fee at the limit', async () => {
+    const relayer = makeFakeRelayer({ enforce: { minResourceFee: '4294957295', latestLedger: 100 } });
+    await expect(
+      prepareFinalCall(parsedCall().parsed, { xlmUsd: 0, marketUpdate: null }, SOURCE, relayer, Networks.TESTNET)
+    ).resolves.toBeDefined();
+  });
+
   test('rejects a computed fee above the user-signed maximum', async () => {
     const relayer = makeFakeRelayer({ enforce: { minResourceFee: '1000000', latestLedger: 100 } });
     await expect(
